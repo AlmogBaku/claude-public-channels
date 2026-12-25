@@ -55,8 +55,7 @@ async function collect($, dir) {
   for (const name of sockets) {
     try {
       const response = await $.http.fetch('http://channel/messages', { socketPath: `${dir}/${name}`, timeoutMs: 2000 })
-      const source = decodeURIComponent(name.slice(0, -'.sock'.length))
-      const { messages, instructions: text } = JSON.parse(response.text)
+      const { server: source, messages, instructions: text } = JSON.parse(response.text)
       instructions.set(source, text)
       waiting.push(...messages.map((message) => tag(source, message)))
     } catch {} // starting or stopping

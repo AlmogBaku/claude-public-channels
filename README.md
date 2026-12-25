@@ -51,6 +51,8 @@ mode, as with Claude Code's own channels.
 
 ## Differences from Claude Code's own channels
 
+- At start Claude Code still says that the flag is ignored and that channels are not available. That is about its own
+  channels; messages arrive all the same.
 - Claude reads "The channels plugin sent a message:" before the tag, and a note after it.
 - After someone presses Stop, Claude Code takes nothing from a mod until a person writes in the session. Messages wait.
 - One restart after a channel plugin is installed or updated.

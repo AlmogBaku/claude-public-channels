@@ -1,9 +1,10 @@
 // The channel contract, seen from both ends of a real session: the channel server and the model.
 // Rules: https://code.claude.com/docs/en/channels-reference
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { runDir } from '../lib/shared.mjs'
 import { channelMessage, sleep, startSession, until, verdict } from './harness.mjs'
 
 const bash = (file, description = 'Make a file') => `CALL Bash ${JSON.stringify({ command: `touch ${file}`, description })}`
@@ -177,11 +178,11 @@ describe('approvals', { concurrency: 3 }, () => {
 test('nothing is left running or on disk when the session ends', async () => {
   const s = await startSession({ optIn: 'server:hook', servers: { hook: {} } })
   try {
-    const run = join(s.dir, 'c/channels-run')
+    const run = runDir(s.child.pid, { CLAUDE_CONFIG_DIR: join(s.dir, 'c') })
     assert.equal(readdirSync(run).length, 1)
     s.child.stdin.end()
     s.child.kill()
-    await until(() => readdirSync(run).length === 0, 'the socket folder to go', 5000)
+    await until(() => !existsSync(run), 'the socket folder to go', 5000)
     await until(() => s.received('hook').then(() => false, () => true), 'the channel to stop', 5000)
   } finally { await s.stop() }
 })

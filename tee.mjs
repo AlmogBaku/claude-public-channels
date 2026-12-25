@@ -4,7 +4,7 @@
 // channel messages and verdicts, which Claude Code drops here, go to the mod and the approval hook.
 // <server> is the name /mcp lists: plugin:<plugin>:<server>, or the key in .mcp.json.
 import { spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, rmSync, rmdirSync } from 'node:fs'
+import { mkdirSync, rmSync, rmdirSync } from 'node:fs'
 import http from 'node:http'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -14,8 +14,8 @@ const MAX_WAITING = 1000
 const [server, command, ...args] = process.argv.slice(2)
 if (!command) { console.error('usage: tee.mjs <server> <command> [args...]'); process.exit(2) }
 
-const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'inherit'], detached: true })
 const isListening = isOptedIn(server, await optedIn(process.ppid))
+const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'inherit'], detached: true })
 const dir = runDir(process.ppid)
 const socket = join(dir, socketFile(server))
 const verdicts = new Map()
@@ -63,7 +63,7 @@ createInterface({ input: child.stdout }).on('line', (line) => {
 const service = http.createServer((request, response) => {
   let body = ''
   request.on('data', (chunk) => (body += chunk)).on('end', () => {
-    if (request.url === '/messages') return response.end(JSON.stringify({ instructions, messages: isReady ? messages.splice(0) : [] }))
+    if (request.url === '/messages') return response.end(JSON.stringify({ server, instructions, messages: isReady ? messages.splice(0) : [] }))
     if (request.url !== '/ask' || !experimental()['claude/channel'] || !experimental()['claude/channel/permission']) return response.end('{}')
     const params = JSON.parse(body)
     // A repeated id accepts no verdict, or a late answer to one request could approve the other.
@@ -77,7 +77,6 @@ const service = http.createServer((request, response) => {
 service.requestTimeout = 0
 if (isListening) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  chmodSync(dir, 0o700)
   rmSync(socket, { force: true })
   service.listen(socket)
 }

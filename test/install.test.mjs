@@ -11,14 +11,15 @@ import { channelMessage, FIXTURE, overSocket, ROOT, startSession, until } from '
 const run = promisify(execFile)
 
 test('installed plugins need only the flag, and one restart the first time', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ch-'))
-  const control = join(dir, 'chat.ctl')
+  const base = mkdtempSync(join(tmpdir(), 'ch-'))
+  const dir = join(base, 'a-config-folder-with-a-path-longer-than-a-socket-may-have-'.repeat(2))
+  const control = join(base, 'chat.ctl')
   const market = join(dir, 'market')
   const write = (file, value) => { mkdirSync(join(market, file, '..'), { recursive: true }); writeFileSync(join(market, file), JSON.stringify(value)) }
   write('.claude-plugin/marketplace.json', { name: 'market', owner: { name: 'x' }, plugins: ['demo', 'quiet'].map((name) => ({ name, source: `./${name}`, description: 'x' })) })
   for (const name of ['demo', 'quiet']) {
     write(`${name}/.claude-plugin/plugin.json`, { name, version: '1.0.0', description: 'x' })
-    write(`${name}/.mcp.json`, { mcpServers: { chat: { command: 'node', args: [FIXTURE], env: { CONTROL: name === 'demo' ? control : join(dir, 'quiet.ctl') } } } })
+    write(`${name}/.mcp.json`, { mcpServers: { chat: { command: 'node', args: [FIXTURE], env: { CONTROL: name === 'demo' ? control : join(base, 'quiet.ctl') } } } })
   }
   // A marketplace from git, as from GitHub, with the network taken out: git reads the address from this disk.
   const url = 'https://market.invalid/market.git'
@@ -47,6 +48,6 @@ test('installed plugins need only the flag, and one restart the first time', asy
     await until(() => s.model.requests.find((r) => r.text.includes('<channel source="plugin:demo:chat">\nhello from outside')), 'the message', 15_000)
   } finally {
     await s?.stop()
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
 })
