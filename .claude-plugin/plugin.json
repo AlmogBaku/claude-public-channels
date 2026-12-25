@@ -1,1 +1,6 @@
-{"name":"channels","version":"0.2.0","description":"Delivers Claude Code channel messages where channels are unavailable"}
+{
+  "name": "channels",
+  "version": "0.2.0",
+  "description": "Delivers Claude Code channel messages where channels are unavailable",
+  "license": "MIT"
+}

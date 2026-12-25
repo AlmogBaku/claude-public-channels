@@ -3,6 +3,12 @@
 Runs [Claude Code channel](https://code.claude.com/docs/en/channels-reference) plugins where Claude Code's own
 channels are unavailable, such as on Amazon Bedrock. The channel plugin's code stays as published.
 
+> [!WARNING]
+> Unofficial, and not made or supported by Anthropic. Anthropic documents channels as unavailable on Amazon Bedrock,
+> Google Cloud's Agent Platform and Microsoft Foundry; this mod delivers their messages by other means. It does not
+> apply Anthropic's list of approved channels, nor an organization's `channelsEnabled` and `allowedChannelPlugins`
+> settings. Follow your organization's rules, and run only channels you trust.
+
 ## Set up
 
 1. Install the channel plugin, then put the pass-through in front of its server:
@@ -39,3 +45,7 @@ mode, as with Claude Code's own channels.
 
 `npm test` runs real Claude Code sessions against a scripted model, with no network or sign-in.
 `REAL_CHANNELS=<folder> node --test test/real.test.mjs` runs published channels; its header says what it needs.
+
+## License
+
+[MIT](LICENSE)
