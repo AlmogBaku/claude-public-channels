@@ -14,6 +14,20 @@ const MAX_WAITING = 1000
 const [server, command, ...args] = process.argv.slice(2)
 if (!command) { console.error('usage: tee.mjs <server> <command> [args...]'); process.exit(2) }
 
+// CLAUDE_CHANNELS=none: another session runs the channels. A second copy could take the chat service's one
+// connection from it. This one stays up, without tools, because Claude Code leaves out a server that failed.
+if (process.env.CLAUDE_CHANNELS === 'none') {
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method, params } = JSON.parse(line)
+    if (id === undefined || !method) continue
+    const answer = method === 'initialize'
+      ? { result: { protocolVersion: params.protocolVersion, capabilities: {}, serverInfo: { name: server, version: '0' } } }
+      : { error: { code: -32601, message: 'Method not found' } }
+    process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...answer })}\n`)
+  }
+  process.exit(0)
+}
+
 const isListening = isOptedIn(server, await optedIn(process.ppid))
 const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'inherit'], detached: true })
 const dir = runDir(process.ppid)

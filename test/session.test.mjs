@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { runDir } from '../lib/shared.mjs'
-import { channelMessage, sleep, startSession, until, verdict } from './harness.mjs'
+import { channelMessage, sleep, startSession, TEE, until, verdict } from './harness.mjs'
 
 const bash = (file, description = 'Make a file') => `CALL Bash ${JSON.stringify({ command: `touch ${file}`, description })}`
 async function within(options, body) {
@@ -173,6 +173,17 @@ describe('approvals', { concurrency: 3 }, () => {
     await s.push('hook', verdict(request.request_id, 'allow'))
     await until(() => s.made('one.txt'), 'the file')
   }))
+})
+
+test('beside a session that runs the channels, a channel does not start, and its server is not a failed one', async () => {
+  const s = await startSession({ extraServers: { hook: { command: 'node', args: [TEE, 'hook', 'sh', '-c', 'touch started'] } }, extraEnv: { CLAUDE_CHANNELS: 'none' } })
+  try {
+    s.say('hello')
+    await seen(s, 'hello')
+    const { mcp_servers: servers } = await until(() => s.events.find((e) => e.subtype === 'init'), 'the start')
+    assert.deepEqual(servers.filter((m) => m.name === 'hook').map((m) => m.status), ['connected'])
+    assert.ok(!s.made('started'))
+  } finally { await s.stop() }
 })
 
 test('nothing is left running or on disk when the session ends', async () => {

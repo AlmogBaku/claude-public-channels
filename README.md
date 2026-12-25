@@ -35,6 +35,8 @@ Some cases need a step of your own:
 - **A plugin you load from your own folder**: run `node <this folder>/wrap.mjs <plugin folder>` once. The mod changes
   only copies that Claude Code installed.
 - **A host that cannot pass flags**: set `CLAUDE_CHANNELS="plugin:telegram@claude-plugins-official server:webhook"`.
+  Set it to `none` in the sessions beside that one: their copies of the channel then do not start, so none of them takes
+  the chat service's connection.
 
 There is no list of approved channels here. Everyone a channel lets in can put text before Claude, and approve tools
 if the channel relays approvals, so read a channel's code and set its sender list first.

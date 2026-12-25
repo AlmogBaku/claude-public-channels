@@ -20,10 +20,10 @@ test('the flags are read as Claude Code reads them', () => {
 
 test('a background session has the flags listed for its process, not those of another', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bg-'))
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', 'x', '--bg-spare', 'sock'])
+  const child = spawn(process.execPath, ['-e', 'console.log(1); setInterval(() => {}, 1000)', 'x', '--bg-spare', 'sock'])
   const worker = (replPid, name) => ({ replPid, dispatch: { launch: { args: [] }, respawnFlags: ['--channels', `server:${name}`] } })
   try {
-    await once(child, 'spawn')
+    await once(child.stdout, 'data') // it runs under its own arguments now
     mkdirSync(join(dir, 'daemon'))
     writeFileSync(join(dir, 'daemon/roster.json'), JSON.stringify({ workers: { a: worker(1, 'other'), b: worker(child.pid, 'mine') } }))
     assert.deepEqual(await optedIn(child.pid, { CLAUDE_CONFIG_DIR: dir }), ['server:mine'])
