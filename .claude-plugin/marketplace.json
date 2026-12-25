@@ -1,0 +1,7 @@
+{
+  "name": "claude-public-channels",
+  "owner": { "name": "Almog Baku" },
+  "plugins": [
+    { "name": "channels", "source": "./", "description": "Runs Claude Code channels where they are unavailable, such as on Amazon Bedrock" }
+  ]
+}

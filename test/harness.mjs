@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 export const TEE = join(ROOT, 'tee.mjs')
-const FIXTURE = join(ROOT, 'test/fixture-channel.mjs')
+export const FIXTURE = join(ROOT, 'test/fixture-channel.mjs')
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 export async function until(check, what, ms = 8000) {
   const end = Date.now() + ms
@@ -72,15 +72,15 @@ async function startModel() {
 
 /**
  * servers: { name: { env?, plugin? } }, each a fixture channel; `plugin` puts it in a plugin of that name.
+ * isInstalled uses the plugins installed in `dir`, instead of loading folders.
  * extraServers and pluginDirs pass real channels through. realModel uses the shell's own sign-in.
  */
-export async function startSession({ optIn, servers = {}, extraServers = {}, pluginDirs = [], allowed = [], wrapped = true, tools = 'Bash', realModel, extraEnv = {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'ch-'))
+export async function startSession({ optIn, flag = '--dangerously-load-development-channels', dir = mkdtempSync(join(tmpdir(), 'ch-')), keep, servers = {}, extraServers = {}, pluginDirs = [], isInstalled, allowed = [], wrapped = true, tools = 'Bash', realModel, extraEnv = {} } = {}) {
   const work = join(dir, 'work')
-  mkdirSync(work)
-  mkdirSync(join(dir, 'c'))
+  mkdirSync(work, { recursive: true })
+  mkdirSync(join(dir, 'c'), { recursive: true })
   const mcpServers = { ...extraServers }
-  const plugins = [ROOT, ...pluginDirs]
+  const plugins = isInstalled ? [] : [ROOT, ...pluginDirs]
   const control = (name) => join(dir, `${name}.ctl`)
   for (const [name, { env = {}, plugin }] of Object.entries(servers)) {
     const id = plugin ? `plugin:${plugin}:${name}` : name
@@ -97,9 +97,9 @@ export async function startSession({ optIn, servers = {}, extraServers = {}, plu
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(dir, 'c'), ANTHROPIC_BASE_URL: model.url, ANTHROPIC_API_KEY: 'test', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
   for (const key of Object.keys(env)) if (/^(CLAUDE_CODE_(USE|SESSION|CHILD|ENTRY|MESSAGING|SSE)|CLAUDE_PID|CLAUDECODE|CLAUDE_CHANNELS|AWS_|ANTHROPIC_(MODEL|DEFAULT|SMALL|AUTH))/.test(key)) delete env[key]
   if (realModel) Object.assign(env, process.env, { CLAUDE_CONFIG_DIR: join(dir, 'c') }), delete env.ANTHROPIC_BASE_URL, delete env.ANTHROPIC_API_KEY, delete env.CLAUDE_PID, delete env.CLAUDE_CHANNELS
-  if (optIn) env.CLAUDE_CHANNELS = optIn
+  if (optIn && !flag) env.CLAUDE_CHANNELS = optIn
   Object.assign(env, extraEnv)
-  const child = spawn('claude', ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--model', realModel ?? 'claude-sonnet-5-6', '--setting-sources', '', '--tools', tools, '--allowedTools', ['mcp__none', ...allowed].join(','), '--permission-prompt-tool', 'stdio', '--mcp-config', join(dir, 'mcp.json'), '--debug-file', join(dir, 'debug.log'), ...plugins.flatMap((p) => ['--plugin-dir', p])], { cwd: work, env, stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn('claude', ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--model', realModel ?? 'claude-sonnet-5-6', '--setting-sources', isInstalled ? 'user' : '', '--tools', tools, '--allowedTools', ['mcp__none', ...allowed].join(','), '--permission-prompt-tool', 'stdio', '--mcp-config', join(dir, 'mcp.json'), '--debug-file', join(dir, 'debug.log'), ...plugins.flatMap((p) => ['--plugin-dir', p]), ...(optIn && flag ? [flag, ...optIn.split(' ')] : [])], { cwd: work, env, stdio: ['pipe', 'pipe', 'pipe'] })
   const events = []
   let stderr = ''
   child.stderr.on('data', (c) => (stderr += c))
@@ -123,7 +123,7 @@ export async function startSession({ optIn, servers = {}, extraServers = {}, plu
       if (child.exitCode === null) { child.stdin.end(); child.kill(); await new Promise((resolve) => child.once('exit', resolve)) }
       model.close()
       await sleep(1300)
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+      if (!keep) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
     },
   }
   try {

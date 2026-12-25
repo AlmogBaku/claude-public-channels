@@ -1,12 +1,13 @@
 // The pass-through on its own: to the channel and to Claude Code it must not be noticeable.
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { describe, test } from 'node:test'
 import { runDir, socketFile } from '../lib/shared.mjs'
+import { isWrapped, wrap } from '../wrap.mjs'
 import { channelMessage, overSocket, ROOT, sleep, TEE, until, verdict } from './harness.mjs'
 
 async function withTee({ experimental, optIn = 'server:hook', command = ['node', join(ROOT, 'test/fixture-channel.mjs')] }, body) {
@@ -94,14 +95,17 @@ describe('the pass-through', { concurrency: 4 }, () => {
   })
 })
 
-test('wrap.mjs changes only the start command, and only once', () => {
+test('setting a plugin up changes only its start command, once, and follows the pass-through when it moves', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wr-'))
+  const servers = () => JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf8')).mcpServers
   try {
     mkdirSync(join(dir, '.claude-plugin'))
     writeFileSync(join(dir, '.claude-plugin/plugin.json'), '{"name":"demo"}')
     writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { chat: { command: 'bun', args: ['run', '${CLAUDE_PLUGIN_ROOT}'], env: { A: '1' } }, web: { type: 'http', url: 'https://x' } } }))
-    for (let i = 0; i < 2; i++) execFileSync('node', [join(ROOT, 'wrap.mjs'), dir])
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf8')).mcpServers, {
+    assert.equal(isWrapped(dir), false)
+    assert.deepEqual([wrap(dir, '/old/tee.mjs'), wrap(dir, '/old/tee.mjs'), wrap(dir, TEE), wrap(dir, TEE)], [true, false, true, false])
+    assert.equal(isWrapped(dir), true)
+    assert.deepEqual(servers(), {
       chat: { command: 'node', args: [TEE, 'plugin:demo:chat', 'bun', 'run', '${CLAUDE_PLUGIN_ROOT}'], env: { A: '1' } },
       web: { type: 'http', url: 'https://x' },
     })

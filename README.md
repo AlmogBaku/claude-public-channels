@@ -11,22 +11,38 @@ channels are unavailable, such as on Amazon Bedrock. The channel plugin's code s
 
 ## Set up
 
-1. Install the channel plugin, then put the pass-through in front of its server:
-   `node wrap.mjs <plugin folder>`. Repeat after each update of the plugin. For a server in `.mcp.json`, write the
-   command as `node <here>/tee.mjs <server name> <command> [args...]`.
-   A channel behind a URL goes through [mcp-remote](https://www.npmjs.com/package/mcp-remote):
-   `node <here>/tee.mjs <server name> npx mcp-remote <url>`. Tried by hand with mcp-remote 0.19.1, without sign-in.
-2. Load this folder as a plugin (`--plugin-dir <here>`).
-3. Opt the session in with `CLAUDE_CHANNELS`, spelled as for `--channels`:
-   `CLAUDE_CHANNELS="plugin:telegram@claude-plugins-official server:webhook"`. A background session (`claude --bg`)
-   does not get the shell's variables: use `--settings '{"env":{"CLAUDE_CHANNELS":"..."}}'`.
+Install this mod, then use channels as Claude Code's documentation says:
+
+```
+/plugin install channels --marketplace AlmogBaku/claude-public-channels
+/plugin install telegram@claude-plugins-official
+```
+
+```bash
+claude --dangerously-load-development-channels plugin:telegram@claude-plugins-official
+```
+
+The first start with a channel sets it up and asks you to restart once. The same happens after that plugin is updated.
+`--channels` works too, and both take several entries. It works in a terminal, with `claude -p`, and with `claude --bg`.
+
+Some cases need a step of your own:
+
+- **A server in your `.mcp.json`** (`server:webhook`): write its command as
+  `node <this folder>/tee.mjs webhook <command> [args...]`.
+- **A channel behind a URL**: the same, through [mcp-remote](https://www.npmjs.com/package/mcp-remote):
+  `node <this folder>/tee.mjs <server name> npx mcp-remote <url>`. Tried by hand with mcp-remote 0.19.1, without
+  sign-in.
+- **A plugin you load from your own folder**: run `node <this folder>/wrap.mjs <plugin folder>` once. The mod changes
+  only copies that Claude Code installed.
+- **A host that cannot pass flags**: set `CLAUDE_CHANNELS="plugin:telegram@claude-plugins-official server:webhook"`.
 
 There is no list of approved channels here. Everyone a channel lets in can put text before Claude, and approve tools
 if the channel relays approvals, so read a channel's code and set its sender list first.
 
 ## How it works
 
-`tee.mjs` starts the channel's server and passes everything through, except channel messages and verdicts, which
+At each start `prepare.mjs` reads the session's flags and puts `tee.mjs` in front of the start command in each opted-in
+plugin's installed `.mcp.json`. `tee.mjs` starts the channel's server and passes everything through, except channel messages and verdicts, which
 Claude Code would drop. `hooks/register.js` collects the messages and submits them as `<channel>` tags.
 `hooks/ask.mjs` relays approvals beside the usual dialog; the first answer counts.
 
@@ -37,7 +53,8 @@ mode, as with Claude Code's own channels.
 
 - Claude reads "The channels plugin sent a message:" before the tag, and a note after it.
 - After someone presses Stop, Claude Code takes nothing from a mod until a person writes in the session. Messages wait.
-- The marketplace in `plugin:<name>@<marketplace>` is not checked.
+- One restart after a channel plugin is installed or updated.
+- Two plugins of the same name from different marketplaces are not told apart once both are set up.
 - The masking of tokens and look-alike characters follows the reference's description, not Claude Code's own code.
 - Plugin modules are experimental. Tested with Claude Code 2.1.358 on Linux.
 

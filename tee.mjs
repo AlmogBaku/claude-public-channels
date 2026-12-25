@@ -8,14 +8,14 @@ import { chmodSync, mkdirSync, rmSync, rmdirSync } from 'node:fs'
 import http from 'node:http'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { isOptedIn, runDir, socketFile } from './lib/shared.mjs'
+import { isOptedIn, optedIn, runDir, socketFile } from './lib/shared.mjs'
 
 const MAX_WAITING = 1000
 const [server, command, ...args] = process.argv.slice(2)
 if (!command) { console.error('usage: tee.mjs <server> <command> [args...]'); process.exit(2) }
 
 const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'inherit'], detached: true })
-const optedIn = isOptedIn(server, process.env.CLAUDE_CHANNELS)
+const isListening = isOptedIn(server, await optedIn(process.ppid))
 const dir = runDir(process.ppid)
 const socket = join(dir, socketFile(server))
 const verdicts = new Map()
@@ -39,7 +39,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 createInterface({ input: child.stdout }).on('line', (line) => {
   const m = parse(line)
   if (m?.method === 'notifications/claude/channel') {
-    if (optedIn && !isRefused && typeof m.params?.content === 'string') {
+    if (isListening && !isRefused && typeof m.params?.content === 'string') {
       messages.push({ content: m.params.content, meta: m.params.meta ?? {} })
       if (messages.length > MAX_WAITING) messages.shift()
     }
@@ -75,7 +75,7 @@ const service = http.createServer((request, response) => {
   })
 })
 service.requestTimeout = 0
-if (optedIn) {
+if (isListening) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   chmodSync(dir, 0o700)
   rmSync(socket, { force: true })
@@ -86,7 +86,7 @@ let isEnding = false
 function end(code) {
   if (isEnding) return
   isEnding = true
-  if (optedIn) { rmSync(socket, { force: true }); try { rmdirSync(dir) } catch {} }
+  if (isListening) { rmSync(socket, { force: true }); try { rmdirSync(dir) } catch {} }
   try { process.kill(-child.pid, 'SIGTERM') } catch {}
   process.exit(code)
 }

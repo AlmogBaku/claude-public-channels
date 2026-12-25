@@ -1,6 +1,7 @@
 // Delivers what the opted-in channels send, as Claude Code's own channels do: each message a
 // <channel> tag, in order, and those that arrive during a turn together in the next one.
-// CLAUDE_CHANNELS lists the channels, spelled as for --channels.
+// The session opts channels in with Claude Code's own flags, --channels and
+// --dangerously-load-development-channels.
 const POLL_MS = 500 // Short polls: a submitted prompt waits for every request the mod still has open.
 // With no terminal nobody can answer these, so the session would wait for ever.
 const NEEDS_TERMINAL = ['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode']
@@ -66,12 +67,14 @@ async function collect($, dir) {
 
 export const register = (on) => {
   on('session.start', async ($, e, next) => {
-    const channels = (await $.env.get('CLAUDE_CHANNELS'))?.trim()
-    if (channels) {
+    const { CLAUDE_PID, CLAUDE_PLUGIN_ROOT } = await $.process.hookEnv()
+    const prepared = await $.process.run(['node', `${CLAUDE_PLUGIN_ROOT}/prepare.mjs`, CLAUDE_PID])
+    const { channels, changed, missing, manual, dir } = JSON.parse(prepared.stdout)
+    if (channels.length > 0) {
       isUnattended = !e.isInteractive
-      const config = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${await $.env.get('HOME')}/.claude`
-      const { CLAUDE_PID } = await $.process.hookEnv()
-      const dir = `${config}/channels-run/${CLAUDE_PID}`
+      for (const name of missing) $.ui.log(`Channel ${name} is not installed.`)
+      for (const folder of manual) $.ui.log(`Channels: ${folder} is your own folder, so set it up yourself: node ${CLAUDE_PLUGIN_ROOT}/wrap.mjs ${folder}`)
+      if (changed.length > 0) $.ui.log(`Channels: set up ${changed.join(', ')}. Restart Claude Code to receive messages.`)
       let isCollecting = false
       let hasSeen = false
       $.clock.every(POLL_MS, async () => {
@@ -79,7 +82,7 @@ export const register = (on) => {
         isCollecting = true
         try { if (await collect($, dir)) hasSeen = true } finally { isCollecting = false }
       })
-      $.clock.after(30_000, () => { if (!hasSeen) $.ui.log(`No channel is running for CLAUDE_CHANNELS="${channels}". Does its start command go through tee.mjs?`) })
+      if (changed.length === 0) $.clock.after(30_000, () => { if (!hasSeen) $.ui.log(`No channel is running for ${channels.join(' ')}. See /mcp.`) })
     }
     return next(e)
   })

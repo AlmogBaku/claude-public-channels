@@ -1,13 +1,41 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { clean, isOptedIn, permissionRequest } from '../lib/shared.mjs'
+import { channelsFromArgs, clean, isOptedIn, optedIn, permissionRequest } from '../lib/shared.mjs'
 
-test('CLAUDE_CHANNELS is read as --channels is', () => {
-  for (const [server, list, expected] of [
-    ['hook', 'server:hook', true], ['hook', 'plugin:a@b server:hook', true], ['hook', 'hook', false], ['hook', 'server:hook2', false],
-    ['plugin:tg:tg', 'plugin:tg@official', true], ['plugin:tg:tg', 'plugin:tg', true], ['plugin:tg2:tg', 'plugin:tg@official', false],
-    ['plugin:tg:tg', 'server:plugin:tg:tg', false], ['tg', 'plugin:tg@official', false], ['hook', '', false], ['hook', undefined, false],
-  ]) assert.equal(isOptedIn(server, list), expected, `${server} in "${list}"`)
+test('the flags are read as Claude Code reads them', () => {
+  for (const [args, expected] of [
+    [['claude', '--channels', 'plugin:a@m', 'server:b', '-p', 'server:c'], ['plugin:a@m', 'server:b']],
+    [['claude', '--dangerously-load-development-channels', 'server:b', '--channels', 'plugin:a@m'], ['server:b', 'plugin:a@m']],
+    [['claude', '--channels=plugin:a@m'], ['plugin:a@m']],
+    [['claude', '-p', 'please use --channels server:b'], []],
+    [['claude', '--channels', 'fix the bug'], []],
+    [['claude', 'plugin:a@m'], []],
+  ]) assert.deepEqual(channelsFromArgs(args), expected, args.join(' '))
+})
+
+test('a background session has the flags listed for its process, not those of another', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bg-'))
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', 'x', '--bg-spare', 'sock'])
+  const worker = (replPid, name) => ({ replPid, dispatch: { launch: { args: [] }, respawnFlags: ['--channels', `server:${name}`] } })
+  try {
+    await once(child, 'spawn')
+    mkdirSync(join(dir, 'daemon'))
+    writeFileSync(join(dir, 'daemon/roster.json'), JSON.stringify({ workers: { a: worker(1, 'other'), b: worker(child.pid, 'mine') } }))
+    assert.deepEqual(await optedIn(child.pid, { CLAUDE_CONFIG_DIR: dir }), ['server:mine'])
+  } finally { child.kill(); rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('an entry opts in the servers it names, and no other', () => {
+  for (const [server, entry, expected] of [
+    ['hook', 'server:hook', true], ['hook', 'server:hook2', false], ['plugin:tg:tg', 'plugin:tg@official', true], ['plugin:tg:tg', 'plugin:tg', true],
+    ['plugin:tg2:tg', 'plugin:tg@official', false], ['plugin:tg:tg', 'server:plugin:tg:tg', false], ['tg', 'plugin:tg@official', false],
+  ]) assert.equal(isOptedIn(server, [entry]), expected, `${server} by ${entry}`)
+  assert.equal(isOptedIn('hook', []), false)
 })
 
 test('an approver sees no hidden characters, look-alikes or known tokens', () => {
