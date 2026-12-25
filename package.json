@@ -1,0 +1,1 @@
+{"name":"claude-public-channels","private":true,"type":"module","scripts":{"test":"node --test test/shared.test.mjs test/tee.test.mjs test/session.test.mjs"}}
